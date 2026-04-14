@@ -113,3 +113,6 @@ run().catch(console.dir);
 app.listen(port, () => {
   console.log(`Example app listening on port simple-curd-server ${port}`);
 });
+app.get("/", (req, res) => {
+  res.send("Coffee Server Running ☕");
+});
