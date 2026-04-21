@@ -1,5 +1,6 @@
 const express = require("express");
 const app = express();
+const multer = require("multer");
 const cors = require("cors");
 require("dotenv").config();
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
@@ -7,9 +8,19 @@ const port = process.env.PORT || 3000;
 
 app.use(cors());
 app.use(express.json());
+app.use("/Images", express.static("public/Images"));
 
-// username = "coffee-monster";
-// password = ErFgVmhPVcTbi0eS
+// storage config
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    cb(null, "public/Images"); // folder
+  },
+  filename: (req, file, cb) => {
+    cb(null, Date.now() + "-" + file.originalname);
+  },
+});
+
+const upload = multer({ storage });
 
 const uri = `mongodb+srv://${process.env.DB_USER}:${process.env.DB_PASS}@cluster0.jdtyh.mongodb.net/?appName=Cluster0`;
 
@@ -25,7 +36,6 @@ async function run() {
   try {
     await client.connect();
 
-
     const coffeeCollection = client.db("coffeeDB").collection("coffees");
     const userCollection = client.db("coffeeDB").collection("users");
 
@@ -39,30 +49,73 @@ async function run() {
       const query = { _id: new ObjectId(id) };
       const result = await coffeeCollection.findOne(query);
       res.send(result);
-    }); 
- 
+    });
+    app.post("/coffees", upload.single("photo"), async (req, res) => {
+      try {
+        console.log("BODY:", req.body);
+        console.log("FILE:", req.file); // 👈 ADD THIS
 
-    
-     app.post("/coffees", async (req, res) => {
-      console.log("object", req.body);
-      const newCoffee = req.body;
-      const result = await coffeeCollection.insertOne(newCoffee);
-      res.send(result);
+        if (!req.file) {
+          return res.status(400).send({ error: "No file uploaded" });
+        }
+
+        const newCoffee = {
+          name: req.body.name,
+          quantity: req.body.quantity,
+          supplier: req.body.supplier,
+          taste: req.body.taste,
+          price: req.body.price,
+          details: req.body.details,
+          photo: req.file.filename,
+        };
+
+        const result = await coffeeCollection.insertOne(newCoffee);
+        res.send(result);
+      } catch (err) {
+        console.log("ERROR:", err);
+        res.status(500).send({ error: err.message });
+      }
     });
 
-    app.put("/coffees/:id", async (req, res) => {
+    //  app.post("/coffees", async (req, res) => {
+    //   console.log("object", req.body);
+    //   const newCoffee = req.body;
+    //   const result = await coffeeCollection.insertOne(newCoffee);
+    //   res.send(result);
+    // });
+
+    // app.put("/coffees/:id", async (req, res) => {
+    //   const id = req.params.id;
+    //   const filter = { _id: new ObjectId(id) };
+    //   const options = { upsert: true };
+    //   const updatedCoffee = req.body;
+    //   const coffee = {
+    //     $set:  updatedCoffee
+    //   };
+    //   const result = await coffeeCollection.updateOne(
+    //     filter,
+    //     coffee,
+    //     options,
+    //   );
+    //   res.send(result);
+    // });
+
+    app.put("/coffees/:id", upload.single("photo"), async (req, res) => {
       const id = req.params.id;
-      const filter = { _id: new ObjectId(id) }; 
-      const options = { upsert: true };
-      const updatedCoffee = req.body;
-      const coffee = {  
-        $set:  updatedCoffee
+
+      const updatedData = {
+        ...req.body,
       };
+
+      if (req.file) {
+        updatedData.photo = req.file.filename;
+      }
+
       const result = await coffeeCollection.updateOne(
-        filter,
-        coffee,
-        options,
+        { _id: new ObjectId(id) },
+        { $set: updatedData },
       );
+
       res.send(result);
     });
 
@@ -78,17 +131,14 @@ async function run() {
       res.send(result);
     });
 
-    app.patch("/users", async (req, res) => { 
+    app.patch("/users", async (req, res) => {
       const id = req.params.id;
-      const filter = { _id: new ObjectId(id) }; 
+      const filter = { _id: new ObjectId(id) };
       const updatedUser = req.body;
-      const user = {  
-        $set:  updatedUser
+      const user = {
+        $set: updatedUser,
       };
-      const result = await userCollection.updateOne(
-        filter,
-        user 
-      );
+      const result = await userCollection.updateOne(filter, user);
       res.send(result);
     });
 
